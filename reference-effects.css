@@ -1,0 +1,64 @@
+/* Artnation Studio v4 "Obsidian" — motion layer. Subtle, dark-consistent, never blocks content. */
+
+/* custom cursor retired: keep the native one */
+.ans-fx-dotc, .ans-fx-ring { display: none !important; }
+
+/* headline: last words in signal gradient */
+.ans-fx-g { background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.ans-motion .ans-fx-split .w { display: inline-block; }
+
+/* scroll progress */
+.ans-fx-bar { position: fixed; left: 0; top: 0; height: 2px; width: 100%; z-index: 200; background: var(--grad); transform: scaleX(0); transform-origin: 0 50%; pointer-events: none; }
+
+/* header hides on scroll down, returns on scroll up */
+.ans-header { transition: transform .35s var(--ease), background .25s; }
+.ans-header.is-hidden { transform: translateY(-100%); }
+
+/* back to top */
+.ans-fx-top { position: fixed; right: 18px; bottom: 18px; z-index: 55; width: 46px; height: 46px; border: 0; border-radius: 50%; background: var(--surface); color: var(--ink); display: grid; place-items: center; opacity: 0; transform: translateY(12px); pointer-events: none; transition: opacity .3s, transform .35s var(--ease-out); box-shadow: 0 8px 24px -8px rgba(0, 0, 0, .8); }
+.ans-fx-top.is-on, .ans-fx-top.is-in { opacity: 1; transform: none; pointer-events: auto; }
+.ans-fx-top svg { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
+.ans-fx-top circle { fill: none; stroke-width: 2; }
+.ans-fx-top .t { stroke: var(--line-2); }
+.ans-fx-top .r { stroke: var(--cyan); stroke-dasharray: 126; stroke-dashoffset: 126; }
+.ans-fx-top b { font-size: 16px; }
+@media (max-width: 900px) { .ans-fx-top { bottom: 84px; } }
+
+/* thin marquee band under the hero */
+.ans-fx-marq { overflow: hidden; background: var(--bg-2); border-bottom: 1px solid var(--line); padding: 14px 0; white-space: nowrap; }
+.ans-fx-marq .track { display: inline-flex; gap: 0; width: max-content; font: 500 12px/1 var(--font-m); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+.ans-fx-marq .track > * { padding: 0 22px; }
+.ans-motion .ans-fx-marq .track { animation: ans-marq 60s linear infinite; }
+.ans-fx-marq:hover .track { animation-play-state: paused; }
+@keyframes ans-marq { to { transform: translateX(-25%); } }
+
+/* hero cursor glow (element injected by fx.js) */
+.ans-fx-glow { position: absolute; inset: 0; z-index: -1; pointer-events: none; background: radial-gradient(520px circle at var(--hx, 70%) var(--hy, 40%), rgba(109, 141, 255, .14), transparent 65%); }
+
+/* click ripple + burst */
+.ans-fx-rip { position: absolute; border-radius: 50%; background: rgba(255, 255, 255, .25); pointer-events: none; transform: scale(0); animation: ans-rip .6s ease-out forwards; }
+@keyframes ans-rip { to { transform: scale(2.4); opacity: 0; } }
+.ans-fx-dot { position: fixed; z-index: 300; width: 6px; height: 6px; border-radius: 50%; background: var(--cyan); pointer-events: none; animation: ans-dot .7s ease-out forwards; }
+@keyframes ans-dot { to { transform: translate(var(--bx, 0), var(--by, 0)) scale(.2); opacity: 0; } }
+
+/* page leave */
+.ans-fx-leaving body { opacity: .0; transition: opacity .25s; }
+
+/* card tilt/glare */
+.ans-card.is-tilting { transition: border-color .3s, box-shadow .35s; }
+
+/* about people */
+.ans-person img { border: 1px solid var(--line); filter: grayscale(.2); transition: filter .4s, transform .6s var(--ease-out); }
+.ans-person:hover img { filter: none; transform: scale(1.02); }
+.ans-person strong { font: 650 18px/1.2 var(--font-d); }
+
+/* zoomable thumbs */
+.ans-fx-zoom { overflow: hidden; }
+
+@media (prefers-reduced-motion: reduce) {
+  .ans-fx-marq .track { animation: none; }
+  .ans-fx-bar, .ans-fx-glow { display: none; }
+}
+
+.ans-btn { position: relative; overflow: hidden; }
+.ans-fx-rip { width: 20px; height: 20px; margin: -10px 0 0 -10px; }
