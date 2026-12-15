@@ -127,17 +127,27 @@ document.querySelectorAll("[data-service]").forEach((link) => {
 
 const quoteForm = find("#quote-form");
 if (quoteForm) {
-  const feetPerUnit = { ft: 1, in: 1 / 12, mm: 1 / 304.8, cm: 1 / 30.48 };
+  const inchesPerUnit = { ft: 12, in: 1, mm: 1 / 25.4, cm: 1 / 2.54 };
   const currency = new Intl.NumberFormat("en-IN", {
     style: "currency", currency: "INR", minimumFractionDigits: 0, maximumFractionDigits: 2,
   });
   const squareFeet = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 6 });
+  const quoteOutput = find("#quote-output");
   const result = find("#quote-result");
   const sendQuote = find("#quote-chat");
 
   function clearEstimate() {
     result.replaceChildren();
     sendQuote.hidden = true;
+    quoteOutput.hidden = true;
+  }
+
+  function billedInches(inches) {
+    const steps = inches / 3;
+    const nearest = Math.round(steps);
+    // Equivalent input in mm or cm can land just above a step due to binary rounding.
+    const stable = Math.abs(steps - nearest) <= Number.EPSILON * Math.abs(steps) * 4;
+    return Math.max(12, (stable ? nearest : Math.ceil(steps)) * 3);
   }
 
   quoteForm.addEventListener("input", clearEstimate);
@@ -146,9 +156,12 @@ if (quoteForm) {
     clearEstimate();
     const { material, work, unit, length, width, height } = Object.fromEntries(new FormData(quoteForm));
     const thickness = Number(height);
-    const factor = feetPerUnit[unit];
-    const area = Number(length) * factor * Number(width) * factor;
-    if (!(Number(length) > 0 && Number(width) > 0 && thickness > 0 && Number.isFinite(area) && area > 0)) {
+    const factor = inchesPerUnit[unit];
+    const billedLength = billedInches(Number(length) * factor);
+    const billedWidth = billedInches(Number(width) * factor);
+    const area = billedLength / 12 * (billedWidth / 12);
+    quoteOutput.hidden = false;
+    if (!(Number(length) > 0 && Number(width) > 0 && thickness > 0 && Number.isFinite(area))) {
       result.textContent = "Enter a length, width and thickness greater than zero.";
       return;
     }
@@ -164,14 +177,15 @@ if (quoteForm) {
       result.textContent = "Those dimensions are too large for the calculator.";
       return;
     }
-    const displayArea = area < .000001 ? "<0.000001" : squareFeet.format(area);
+    const displayArea = squareFeet.format(area);
+    const billedSize = `${billedLength} × ${billedWidth} in (${displayArea} sq ft)`;
     const calculation = total === null
       ? "2D cutting above 25 mm needs a manual quote."
       : `${displayArea} sq ft × ${currency.format(rate)}/sq ft`;
     const headline = document.createElement("strong");
     headline.textContent = total === null ? "Request a quote" : `Estimated price ${currency.format(total)}`;
     const breakdown = document.createElement("p");
-    breakdown.textContent = calculation;
+    breakdown.textContent = `Billed size: ${billedSize}. ${calculation}`;
     result.append(headline, breakdown);
 
     sendQuote.href = chat([
@@ -180,7 +194,7 @@ if (quoteForm) {
       `Work: ${work}`,
       `Length × width: ${length} × ${width} ${unit}`,
       `Thickness: ${height} mm`,
-      `Area: ${displayArea} sq ft`,
+      `Billed size: ${billedSize}`,
       total === null ? calculation : `Estimate: ${currency.format(total)} at ${currency.format(rate)}/sq ft.`,
     ].join("\n"));
     sendQuote.hidden = false;

@@ -14,9 +14,9 @@
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@112..125,500..800&amp;family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@500&amp;display=swap" rel="stylesheet">
 <link rel="stylesheet" href="reference-theme.css">
 <link rel="stylesheet" href="reference-effects.css">
-<link rel="stylesheet" href="studio-overrides.css">
+<link rel="stylesheet" href="studio-overrides.css?v=quote-2">
 <script defer src="designs.js"></script>
-<script defer src="app.js"></script>
+<script defer src="app.js?v=quote-2"></script>
 </head>
 <body id="top">
 <a class="ans-skip" href="#main">Skip to content</a>
@@ -55,10 +55,36 @@
     </div>
   </section>
 </div>
-<div class="ans-hero__actions"><form class="ans-hero__search" action="catalogue.html"><svg class="ans-i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg><label for="hero-search" class="screen-reader-text">Search designs</label><input type="search" name="q" id="hero-search" placeholder="Floral, Gods, Scenery or MK-1"><button class="ans-btn ans-btn--primary">Search</button></form><div class="ans-hero__quick"><a class="ans-link" href="catalogue.html?type=2D">2D cutting</a><a class="ans-link" href="catalogue.html?type=3D">3D reliefs</a><a class="ans-link" href="catalogue.html?collection=Floral">Floral</a><a class="ans-link" href="catalogue.html?collection=Gods">Gods</a></div></div>
+<div class="ans-hero__actions"><form class="ans-hero__search" action="catalogue.html"><svg class="ans-i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg><label for="hero-search" class="screen-reader-text">Search designs</label><input type="search" name="q" id="hero-search" placeholder="Floral, Gods, Scenery or MK-1"><button class="ans-btn ans-btn--primary">Search</button></form><div class="ans-hero__quick"><a class="ans-link" href="#quotation">Get an instant quote ↓</a><a class="ans-link" href="catalogue.html?type=2D">2D cutting</a><a class="ans-link" href="catalogue.html?type=3D">3D reliefs</a><a class="ans-link" href="catalogue.html?collection=Floral">Floral</a><a class="ans-link" href="catalogue.html?collection=Gods">Gods</a></div></div>
 <div class="ans-hero__rail"><a class="ans-hero__model" href="catalogue.html?collection=Gods">Browse devotional reliefs →</a><span class="ans-hero__live"><i></i> Interactive marble preview</span><dl class="ans-hero__stats"><div><dt>Designs</dt><dd id="stats-designs"></dd></div><div><dt>Collections</dt><dd id="stats-collections"></dd></div></dl></div>
 </div></section>
-<section class="ans-section "><div class="ans-wrap"><header class="ans-head ans-head--row"><div><p class="ans-eyebrow">What we make</p><h2>Three ways to work with MK &amp; Sons.</h2></div></header><div class="ans-divs"><a class="ans-div" href="services.html#quotation"><span class="ans-div__no">01</span><span class="ans-div__name">CNC cutting &amp; carving</span><span class="ans-div__text">Profiles, engraving and custom relief carving.</span><span class="ans-div__go" aria-hidden="true">↗</span></a><a class="ans-div" href="catalogue.html"><span class="ans-div__no">02</span><span class="ans-div__name">2D &amp; 3D design files</span><span class="ans-div__text">Browse DXF, SVG, STL and RLF files.</span><span class="ans-div__go" aria-hidden="true">↗</span></a><a class="ans-div" href="gallery.html"><span class="ans-div__no">03</span><span class="ans-div__name">Workshop portfolio</span><span class="ans-div__text">Explore examples of cutting, engraving and carving.</span><span class="ans-div__go" aria-hidden="true">↗</span></a></div></div></section>
+<section class="ans-section ans-section--tint" id="quotation" aria-labelledby="quotation-title">
+  <div class="ans-wrap">
+    <header class="ans-head"><p class="ans-eyebrow">CNC quotation</p><h2 id="quotation-title">Calculate your estimate</h2><p>Choose your material and enter the size of one piece. Each side is billed at a minimum of 12 inches, then rounded up in 3-inch steps. The estimate uses the billed length × width.</p></header>
+    <div class="mk-quote-grid">
+      <form id="quote-form" class="mk-filters mk-quote-form">
+        <label>Material<select name="material" required><option value="">Choose material</option><option>MDF</option><option>WPC</option><option>Korean</option><optgroup label="Wood"><option>Saagvan</option><option>Tahli</option></optgroup><option>Ply</option><option>Particle board</option><option>PVC</option></select></label>
+        <label>Work type<select name="work" required><option value="2D">2D cutting</option><option value="3D">3D carving</option></select></label>
+        <label>Length and width unit<select name="unit"><option value="ft">Feet (ft)</option><option value="in">Inches (in)</option><option value="mm">Millimetres (mm)</option><option value="cm">Centimetres (cm)</option></select></label>
+        <label>Length<input name="length" type="number" inputmode="decimal" min="0" step="any" required placeholder="e.g. 4"></label>
+        <label>Width<input name="width" type="number" inputmode="decimal" min="0" step="any" required placeholder="e.g. 2"></label>
+        <label>Height / thickness (mm)<input name="height" type="number" inputmode="decimal" min="0" step="any" required placeholder="e.g. 12"></label>
+        <button class="ans-btn ans-btn--primary" type="submit">Calculate estimate</button>
+        <div class="mk-quote-output" id="quote-output" hidden>
+        <div id="quote-result" role="status" aria-live="polite"></div>
+        <a id="quote-chat" class="ans-btn ans-btn--wa" href="contact.html" hidden>Send details on WhatsApp ↗</a>
+        </div>
+      </form>
+      <aside class="mk-quote-summary">
+        <h3>Rates per sq ft</h3>
+        <dl class="mk-quote-rates"><dt>2D · up to 12 mm</dt><dd>₹50</dd><dt>2D · over 12 to 17 mm</dt><dd>₹75</dd><dt>2D · over 17 to 25 mm</dt><dd>₹100</dd><dt>3D carving</dt><dd>₹300</dd></dl>
+        <p>We confirm the final quote on WhatsApp.</p>
+
+      </aside>
+    </div>
+  </div>
+</section>
+<section class="ans-section "><div class="ans-wrap"><header class="ans-head ans-head--row"><div><p class="ans-eyebrow">What we make</p><h2>Three ways to work with MK &amp; Sons.</h2></div></header><div class="ans-divs"><a class="ans-div" href="#quotation"><span class="ans-div__no">01</span><span class="ans-div__name">CNC cutting &amp; carving</span><span class="ans-div__text">Profiles, engraving and custom relief carving.</span><span class="ans-div__go" aria-hidden="true">↗</span></a><a class="ans-div" href="catalogue.html"><span class="ans-div__no">02</span><span class="ans-div__name">2D &amp; 3D design files</span><span class="ans-div__text">Browse DXF, SVG, STL and RLF files.</span><span class="ans-div__go" aria-hidden="true">↗</span></a><a class="ans-div" href="gallery.html"><span class="ans-div__no">03</span><span class="ans-div__name">Workshop portfolio</span><span class="ans-div__text">Explore examples of cutting, engraving and carving.</span><span class="ans-div__go" aria-hidden="true">↗</span></a></div></div></section>
 <section class="ans-section ans-section--tint"><div class="ans-wrap"><header class="ans-head ans-head--row"><div><p class="ans-eyebrow">Collections</p><h2>Browse by pattern.</h2></div><a class="ans-link" href="catalogue.html">All designs →</a></header><div id="collections" class="ans-cols"></div></div></section>
 <section class="ans-section "><div class="ans-wrap"><header class="ans-head ans-head--row"><div><p class="ans-eyebrow">Featured designs</p><h2>Explore the catalogue.</h2></div><a class="ans-link" href="catalogue.html">Browse catalogue →</a></header><div id="featured" class="ans-grid"></div></div></section>
 <section class="ans-section ans-section--ink"><div class="ans-wrap"><header class="ans-head ans-head--row"><div><p class="ans-eyebrow">From the workshop</p><h2>See examples of CNC work.</h2></div><a class="ans-link" href="gallery.html">Workshop gallery →</a></header><div id="home-gallery" class="ans-grid"></div></div></section>

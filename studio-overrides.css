@@ -47,6 +47,9 @@ main { flex: 1; }
 .mk-quote-rates dd { margin: 0; color: var(--accent-d); }
 .mk-quote-summary > p { color: var(--muted); }
 #quote-result strong { font-size: 21px; }
+.mk-quote-output { grid-column: 1 / -1; padding: 14px; border: 1px solid var(--line-2); border-radius: 10px; background: var(--bg-2); overflow-wrap: anywhere; }
+.mk-quote-output p { margin: 4px 0 10px; color: var(--ink-2); }
+.mk-quote-output .ans-btn { white-space: normal; text-align: center; }
 @media (max-width: 760px) {
   .mk-quote-grid { grid-template-columns: minmax(0, 1fr); }
   .mk-quote-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
