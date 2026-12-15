@@ -6,10 +6,25 @@ main { flex: 1; }
 .ans-btn, .ans-search__close { min-height: 44px; }
 .ans-logo__mark { display: grid; place-items: center; font: 700 14px var(--font-d); color: var(--ink); }
 .ans-hero__quick a { min-height: 44px; display: inline-flex; align-items: center; }
-.ans-viewer .mk-canvas { width: 100%; height: 100%; object-fit: contain; touch-action: none; cursor: grab; }
-.mk-view-controls { position: absolute; bottom: 16px; right: 16px; display: flex; gap: 5px; }
+.mk-marble { display: grid; grid-template-rows: minmax(0, 1fr) auto; }
+.mk-marble-scene { display: grid; place-items: center; perspective: 980px; cursor: grab; touch-action: pan-y; min-height: 0; }
+.mk-marble-scene.is-dragging { cursor: grabbing; }
+.mk-marble-pair { display: flex; align-items: end; justify-content: center; gap: clamp(18px, 4vw, 52px); width: min(92%, 710px); padding-top: 32px; transform: scale(var(--marble-scale, 1)); }
+.mk-marble-piece { position: relative; width: min(40%, 250px); margin: 0; min-width: 0; }
+.mk-marble-piece::before { content: ""; position: absolute; z-index: -1; bottom: 20px; inset-inline: -11%; height: 22px; border-radius: 50%; background: #000c; filter: blur(12px); }
+.mk-marble-panel { position: relative; transform-style: preserve-3d; transform: rotateX(var(--marble-pitch, -3deg)) rotateY(calc(var(--marble-yaw, 0deg) + var(--marble-angle))); }
+.mk-marble-panel img { position: relative; width: 100%; height: auto; border-radius: 2px; transform: translateZ(6px); box-shadow: 0 22px 42px #0007; user-select: none; -webkit-user-drag: none; }
+.mk-marble-panel::before { content: ""; position: absolute; inset: 0; background: #938570; border-radius: 2px; transform: translateZ(-6px); }
+.mk-marble-panel::after, .mk-marble-edge::before { content: ""; position: absolute; inset-block: 0; width: 12px; background: linear-gradient(#d8cbb3, #9c896b); }
+.mk-marble-panel::after { right: -6px; transform: rotateY(90deg); }
+.mk-marble-edge::before { left: -6px; transform: rotateY(-90deg); }
+.mk-marble-shiva { --marble-angle: 14deg; }
+.mk-marble-krishna { --marble-angle: -14deg; }
+.mk-marble-piece figcaption { position: relative; text-align: center; padding-top: 12px; color: var(--ink-2); font: 500 12px var(--font-m); }
+.mk-marble-toolbar { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 8px; padding: 5px 16px 12px; }
+.mk-marble-toolbar p { margin: 0; color: var(--muted); font-size: 12px; }
+.mk-view-controls { display: flex; gap: 5px; }
 .mk-view-controls button { min-width: 44px; padding-inline: 8px; }
-.ans-viewer .ans-viewer__hint { position: absolute; left: 16px; bottom: 18px; max-width: 47%; margin: 0; }
 .ans-cols .ans-col__img img { width: 100%; height: 100%; object-fit: cover; }
 .mk-card-tag { position: absolute; top: 10px; left: 10px; padding: 3px 8px; background: var(--bg); color: var(--accent-d); border-radius: 6px; font-size: 12px; }
 .mk-card-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
@@ -56,6 +71,9 @@ dialog [data-close] { min-height: 44px; border: 1px solid var(--line-2); border-
 @media (max-width: 600px) {
   .mk-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .ans-logo__text { font-size: 16px; }
-  .mk-view-controls { bottom: 8px; right: 8px; }
+  .ans-hero__stage:has(.mk-marble) { height: clamp(285px, 90vw, 460px); }
+  .mk-marble-toolbar { padding-inline: 12px; }
+  .mk-marble-toolbar p { max-width: 135px; }
+  .mk-marble-pair { padding-top: 12px; }
   .ans-fab { bottom: 10px; }
 }

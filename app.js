@@ -426,4 +426,60 @@ function setupRelief(frame) {
 }
 
 const heroModel = find("#hero-model");
-if (heroModel) setupRelief(heroModel);
+if (heroModel) {
+  const scene = find(".mk-marble-scene", heroModel);
+  let yaw = 0;
+  let pitch = -3;
+  let scale = 1;
+  let drag = null;
+
+  function updateMarble() {
+    scene.style.setProperty("--marble-yaw", `${yaw}deg`);
+    scene.style.setProperty("--marble-pitch", `${pitch}deg`);
+    scene.style.setProperty("--marble-scale", scale);
+  }
+
+  function rotateMarble(dx, dy) {
+    yaw = Math.max(-34, Math.min(34, yaw + dx));
+    pitch = Math.max(-18, Math.min(18, pitch + dy));
+    updateMarble();
+  }
+
+  scene.addEventListener("pointerdown", (event) => {
+    if (drag || event.button !== 0) return;
+    drag = { id: event.pointerId, x: event.clientX, y: event.clientY };
+    scene.setPointerCapture(event.pointerId);
+    scene.classList.add("is-dragging");
+  });
+  scene.addEventListener("pointermove", (event) => {
+    if (drag?.id !== event.pointerId) return;
+    rotateMarble((event.clientX - drag.x) * .24, (drag.y - event.clientY) * .2);
+    drag.x = event.clientX;
+    drag.y = event.clientY;
+  });
+  for (const eventName of ["pointerup", "pointercancel", "lostpointercapture"]) {
+    scene.addEventListener(eventName, (event) => {
+      if (drag?.id !== event.pointerId) return;
+      drag = null;
+      scene.classList.remove("is-dragging");
+    });
+  }
+  scene.addEventListener("keydown", (event) => {
+    const step = { ArrowLeft: [-5, 0], ArrowRight: [5, 0], ArrowUp: [0, -4], ArrowDown: [0, 4] }[event.key];
+    if (!step) return;
+    event.preventDefault();
+    rotateMarble(...step);
+  });
+  heroModel.querySelectorAll("[data-view]").forEach((button) => {
+    button.addEventListener("click", () => {
+      if (button.dataset.view === "reset") {
+        yaw = 0;
+        pitch = -3;
+        scale = 1;
+      } else {
+        scale = Math.max(.75, Math.min(1.25, scale + (button.dataset.view === "in" ? .125 : -.125)));
+      }
+      updateMarble();
+    });
+  });
+}
