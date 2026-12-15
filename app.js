@@ -125,6 +125,68 @@ document.querySelectorAll("[data-service]").forEach((link) => {
   link.href = chat(`Hi MK & Sons, I’d like a quote for ${link.dataset.service}.\nMaterial:\nDimensions:\nQuantity:\nI can attach a reference photo here.`);
 });
 
+const quoteForm = find("#quote-form");
+if (quoteForm) {
+  const feetPerUnit = { ft: 1, in: 1 / 12, mm: 1 / 304.8, cm: 1 / 30.48 };
+  const currency = new Intl.NumberFormat("en-IN", {
+    style: "currency", currency: "INR", minimumFractionDigits: 0, maximumFractionDigits: 2,
+  });
+  const squareFeet = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 6 });
+  const result = find("#quote-result");
+  const sendQuote = find("#quote-chat");
+
+  function clearEstimate() {
+    result.replaceChildren();
+    sendQuote.hidden = true;
+  }
+
+  quoteForm.addEventListener("input", clearEstimate);
+  quoteForm.addEventListener("submit", (event) => {
+    event.preventDefault();
+    clearEstimate();
+    const { material, work, unit, length, width, height } = Object.fromEntries(new FormData(quoteForm));
+    const thickness = Number(height);
+    const factor = feetPerUnit[unit];
+    const area = Number(length) * factor * Number(width) * factor;
+    if (!(Number(length) > 0 && Number(width) > 0 && thickness > 0 && Number.isFinite(area) && area > 0)) {
+      result.textContent = "Enter a length, width and thickness greater than zero.";
+      return;
+    }
+
+    let rate = null;
+    if (work === "3D") rate = 300;
+    else if (thickness <= 12) rate = 50;
+    else if (thickness <= 17) rate = 75;
+    else if (thickness <= 25) rate = 100;
+
+    const total = rate === null ? null : area * rate;
+    if (total !== null && !Number.isFinite(total)) {
+      result.textContent = "Those dimensions are too large for the calculator.";
+      return;
+    }
+    const displayArea = area < .000001 ? "<0.000001" : squareFeet.format(area);
+    const calculation = total === null
+      ? "2D cutting above 25 mm needs a manual quote."
+      : `${displayArea} sq ft × ${currency.format(rate)}/sq ft`;
+    const headline = document.createElement("strong");
+    headline.textContent = total === null ? "Request a quote" : `Estimated price ${currency.format(total)}`;
+    const breakdown = document.createElement("p");
+    breakdown.textContent = calculation;
+    result.append(headline, breakdown);
+
+    sendQuote.href = chat([
+      "Hi MK & Sons, please confirm a CNC quote for one piece.",
+      `Material: ${material}`,
+      `Work: ${work}`,
+      `Length × width: ${length} × ${width} ${unit}`,
+      `Thickness: ${height} mm`,
+      `Area: ${displayArea} sq ft`,
+      total === null ? calculation : `Estimate: ${currency.format(total)} at ${currency.format(rate)}/sq ft.`,
+    ].join("\n"));
+    sendQuote.hidden = false;
+  });
+}
+
 const featured = find("#featured");
 if (featured) featured.innerHTML = DESIGNS.filter((design) => design.featured).map(card).join("");
 const collections = find("#collections");
