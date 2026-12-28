@@ -55,7 +55,14 @@ h3 { font-size: 21px; line-height: 1.25; }
 .menu { display: flex; gap: 4px; }
 .menu a { display: flex; align-items: center; min-height: 45px; padding: 10px 12px; color: var(--ink-2); font-size: 16px; text-decoration: none; }
 .menu a[aria-current] { color: var(--gold-2); }
+.top__lang { width: auto; padding-inline: 13px; font-size: 15px; white-space: nowrap; }
 .top__menu { display: none; }
+
+/* Hindi needs more line height for the marks above and below letters. */
+html:lang(hi) body { line-height: 1.7; }
+html:lang(hi) :is(h1, h2, h3) { line-height: 1.4; }
+html:lang(hi) h1 { font-size: clamp(31px, 4.6vw, 54px); }
+html:lang(hi) :is(.btn, .tile__txt, .tile__title, .plate) { line-height: 1.45; }
 
 /* Sections */
 .sec { padding-block: clamp(52px, 7vw, 90px); }
