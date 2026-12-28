@@ -2,7 +2,7 @@
 
 Open `index.html` in Chrome or Edge. Keep this folder together. The site uses plain HTML, CSS, and JavaScript with Google Fonts and can open directly from File Explorer.
 
-The preview uses ArtNation3D’s public theme styles with permission. MK & Sons markup and local interactions live in the HTML, `app.js`, and `studio-overrides.css`. The public theme and its effects are in `reference-theme.css` and `reference-effects.css`.
+The design is in `theme.css`, with local interactions in `app.js`.
 
 ## Add your designs
 
@@ -12,4 +12,4 @@ The preview uses ArtNation3D’s public theme styles with permission. MK & Sons 
 
 ## Publish separately
 
-Deploy this folder as the root of its own static site. Set `publicUrl` in `designs.js` to the new public address with a trailing slash, and update each page’s Open Graph image to an absolute URL. The new website uses WhatsApp enquiries. MK & Sons handles quotes, payments and file delivery in conversation.
+Deploy this folder as the root of its own static site. The site address is set in `publicUrl` in `designs.js`, and in the canonical and Open Graph tags, `sitemap.xml` and `robots.txt`; update them all if the domain changes. Add each new design to `sitemap.xml`. The new website uses WhatsApp enquiries. MK & Sons handles quotes, payments and file delivery in conversation.

@@ -20,57 +20,63 @@ function detailLink(design) {
   return `design.html?id=${encodeURIComponent(design.code)}`;
 }
 
-function designChat(design) {
+function designChat(design, details = {}) {
   const base = STUDIO.publicUrl || (location.protocol === "file:" ? "" : location.href);
   const link = base ? new URL(detailLink(design), base).href : "";
+  const given = Object.entries(details).filter(([, value]) => value.trim()).map(([label, value]) => `${label}: ${value.trim()}`);
   return chat([
     `Hi MK & Sons, I’m interested in ${design.title} (${design.code}).`,
     link,
-    "Please confirm the available formats, price and delivery. My preferred format or size is:",
+    ...given,
+    "Please confirm the available formats, price and delivery.",
   ].filter(Boolean).join("\n"));
 }
 
 function designImage(design) {
-  return `<img src="${html(design.image)}" alt="${html(design.alt)}" width="720" height="510" loading="lazy">`;
-}
-
-function priceLabel(design) {
-  return design.price == null ? "Request a quote" : formatPrice.format(design.price);
-}
-
-function formatLabel(design) {
-  return design.formats.length ? design.formats.join(" / ") : "Ask about formats";
+  const tone = design.code ? ' class="relief"' : "";
+  return `<img${tone} src="${html(design.image)}" alt="${html(design.alt)}" width="600" height="600" loading="lazy">`;
 }
 
 function searchKey(value) {
   return value.toLowerCase().normalize("NFKC").replace(/[^\p{L}\p{M}\p{N}]/gu, "");
 }
 
+// Split a design code or code-like query: MK-S-02, mks2, S2 and 2 are all accepted.
+function parseCode(value) {
+  const match = value.trim().match(/^(mk)?[\s-]*([a-z])?[\s-]*0*(\d+)$/i);
+  return match && { prefix: Boolean(match[1] || match[2]), series: (match[2] || "").toUpperCase(), number: match[3] };
+}
+
 function matchesSearch(design, query) {
-  const text = searchKey([design.code, design.title, design.type, design.collection,
-    design.description, ...design.formats, ...design.keywords].join(" "));
-  return query.trim().split(/\s+/).map(searchKey).filter(Boolean).every((word) => text.includes(word));
+  const wanted = parseCode(query);
+  if (wanted) {
+    const code = parseCode(design.code);
+    // A bare number finds that number in every series; a fuller code is exact.
+    return code?.number === wanted.number && (!wanted.prefix || code.series === wanted.series);
+  }
+  const words = [design.code, design.title, design.type, design.collection,
+    design.description, ...design.formats, ...design.keywords].join(" ").split(/\s+/).map(searchKey);
+  return query.trim().split(/\s+/).map(searchKey).filter(Boolean).every((term) => {
+    const singular = term.length > 3 && term.endsWith("s") ? term.slice(0, -1) : term;
+    // Match from the start of a word so "om" does not find "bloom".
+    return words.some((word) => word.startsWith(singular));
+  });
 }
 
 function card(design) {
-  return `<article class="ans-card card">
-    <a class="ans-card__media" href="${detailLink(design)}" tabindex="-1">${designImage(design)}
-      <span class="mk-card-tag ans-mono">${html(design.type)}</span></a>
-    <div class="ans-card__body card-body">
-      <span class="ans-mono">${html(design.code)}</span>
-      <h3 class="ans-card__title"><a href="${detailLink(design)}">${html(design.title)}</a></h3>
-      <p>${html(formatLabel(design))} · ${html(design.collection)}</p>
-      <div class="mk-card-actions"><strong>${priceLabel(design)}</strong>
-        <a class="ans-btn ans-btn--ghost" href="${html(designChat(design))}" aria-label="Enquire about ${html(design.title)} on WhatsApp">Enquire ↗</a></div>
-    </div></article>`;
+  return `<a class="tile card" href="${detailLink(design)}"><span class="tile__img">${designImage(design)}</span>
+    <span class="tile__txt"><b class="code">${html(design.code)}</b><span class="tile__name">${html(design.title)}</span>
+    <small>${html(design.collection)}</small></span></a>`;
 }
 
-const menu = find(".menu");
+const menu = find(".top__menu");
+const navigation = find("#navigation");
 function showMenu(open) {
   menu.setAttribute("aria-expanded", String(open));
-  find("#navigation").classList.toggle("is-open", open);
+  navigation.classList.toggle("is-open", open);
 }
 menu.addEventListener("click", () => showMenu(menu.getAttribute("aria-expanded") === "false"));
+navigation.addEventListener("click", (event) => { if (event.target.closest("a")) showMenu(false); });
 document.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && menu.getAttribute("aria-expanded") === "true") {
     showMenu(false);
@@ -78,44 +84,33 @@ document.addEventListener("keydown", (event) => {
   }
 });
 
+// The native dialog keeps focus inside, closes on Escape and returns focus to its opener.
 const quickSearch = find("#quick-search");
-const searchButton = find(".ans-searchbtn");
 const quickQuery = find("#quick-query");
-const quickResults = find(".ans-search__results");
-const quickIdle = find(".ans-search__idle");
-function showSearch(open) {
-  quickSearch.hidden = !open;
-  quickSearch.classList.toggle("is-open", open);
-  if (open) { showMenu(false); quickQuery.focus(); }
-  else searchButton.focus();
+const quickResults = find(".finder__results");
+function openSearch() {
+  if (document.querySelector("dialog[open]")) return;
+  showMenu(false);
+  quickSearch.showModal();
+  quickQuery.focus();
 }
-searchButton.addEventListener("click", () => showSearch(true));
-find(".ans-search__close").addEventListener("click", () => showSearch(false));
-quickSearch.addEventListener("click", (event) => {
-  if (event.target === quickSearch) showSearch(false);
-});
+document.querySelectorAll("[data-find]").forEach((button) => button.addEventListener("click", openSearch));
+find(".finder__close").addEventListener("click", () => quickSearch.close());
+quickSearch.addEventListener("click", (event) => { if (event.target === quickSearch) quickSearch.close(); });
 quickQuery.addEventListener("input", () => {
   const query = quickQuery.value.trim();
-  quickIdle.hidden = Boolean(query);
+  find(".finder__idle").hidden = Boolean(query);
   if (!query) { quickResults.replaceChildren(); return; }
   const matches = DESIGNS.filter((design) => matchesSearch(design, query));
   quickResults.innerHTML = matches.length ? matches.slice(0, 6).map((design) =>
-    `<a class="ans-sr" href="${detailLink(design)}">${designImage(design)}
-      <span><b>${html(design.code)}</b><small>${html(design.collection)} · ${html(formatLabel(design))}</small></span></a>`).join("")
-    : '<p class="ans-search__msg">No designs found.</p>';
+    `<a href="${detailLink(design)}">${designImage(design)}
+      <span><b class="code">${html(design.code)}</b><small>${html(design.title)} · ${html(design.collection)}</small></span></a>`).join("")
+    : "<p>No designs found. Try another word, or send us a photo on WhatsApp.</p>";
 });
 document.addEventListener("keydown", (event) => {
-  if (event.key === "Escape" && !quickSearch.hidden) showSearch(false);
   if (event.key === "/" && !event.target.closest("input, textarea, select, [contenteditable]")) {
     event.preventDefault();
-    showSearch(true);
-  }
-  if (event.key === "Tab" && !quickSearch.hidden) {
-    const controls = [...quickSearch.querySelectorAll("input,button,a")].filter((item) => item.offsetParent);
-    const [first] = controls;
-    const last = controls.at(-1);
-    if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
-    if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+    openSearch();
   }
 });
 document.querySelectorAll("[data-chat]").forEach((link) => {
@@ -202,81 +197,66 @@ if (quoteForm) {
 }
 
 const featured = find("#featured");
-if (featured) featured.innerHTML = DESIGNS.filter((design) => design.featured).map(card).join("");
-const collections = find("#collections");
-if (collections) {
-  const groups = [...new Set(DESIGNS.map((design) => design.collection))];
+if (featured) {
+  featured.innerHTML = DESIGNS.filter((design) => design.featured).map(card).join("");
   find("#stats-designs").textContent = DESIGNS.length;
-  find("#stats-collections").textContent = groups.length;
-  collections.innerHTML = groups.map((name, index) => {
-    const designs = DESIGNS.filter((design) => design.collection === name);
-    return `<a class="ans-col${index === 0 ? " ans-col--lead" : ""}" href="catalogue.html?collection=${encodeURIComponent(name)}">
-      <div class="ans-col__img">${designImage(designs[0])}</div>
-      <div class="ans-col__txt"><strong class="ans-col__name">${html(name)}</strong><span class="ans-col__count">${designs.length}</span></div></a>`;
+}
+
+// Home tiles: the catalogue collections first, then searches for popular subjects.
+const tiles = find("#collection-tiles");
+if (tiles) {
+  tiles.innerHTML = [
+    { name: "Floral", collection: "Floral", cover: "MK-5" },
+    { name: "Gods", collection: "Gods", cover: "MK-G-8" },
+    { name: "Scenery", collection: "Scenery", cover: "MK-S-3" },
+    { name: "Peacock", q: "peacock", cover: "MK-11" },
+    { name: "Lotus", q: "lotus", cover: "MK-10" },
+    { name: "Radha Krishna", q: "krishna", cover: "MK-6" },
+    { name: "Horses", q: "horse", cover: "MK-S-7" },
+    { name: "Birds", q: "bird", cover: "MK-17" },
+    { name: "Leaves", q: "leaves", cover: "MK-7" },
+    { name: "Abstract", q: "abstract", cover: "MK-S-8" },
+  ].map(({ name, collection, q, cover }) => {
+    const count = DESIGNS.filter((design) => collection ? design.collection === collection : matchesSearch(design, q)).length;
+    const link = new URLSearchParams(collection ? { collection } : { q });
+    return `<a class="tile" href="catalogue.html?${link}"><span class="tile__img">${designImage(DESIGNS.find((design) => design.code === cover))}</span>
+      <span class="tile__txt"><strong class="tile__title">${name}</strong><small>${count} designs</small></span></a>`;
   }).join("");
 }
 
 const filters = find("#filters");
 if (filters) {
   const fields = filters.elements;
-  const batchSize = 12;
+  const batchSize = 24;
   let limit = batchSize;
   const more = find("#more");
-  for (const [field, values] of [
-    ["collection", DESIGNS.map((design) => design.collection)],
-    ["format", DESIGNS.flatMap((design) => design.formats)],
-  ]) {
-    [...new Set(values)].sort().forEach((value) => fields[field].add(new Option(value, value)));
+  for (const name of new Set(DESIGNS.map((design) => design.collection))) {
+    const count = DESIGNS.filter((design) => design.collection === name).length;
+    fields.collection.add(new Option(`${name} (${count})`, name));
   }
-  if (fields.format.options.length === 1) {
-    fields.format.options[0].textContent = "Formats pending";
-    fields.format.disabled = true;
-  }
-  for (const field of ["q", "type", "collection", "format", "price", "sort"]) {
+  for (const field of ["q", "type", "collection", "sort"]) {
     const value = params.get(field);
     if (value && (field === "q" || Array.from(fields[field].options).some((option) => option.value === value))) {
       fields[field].value = value;
     }
   }
-  if (location.hash === "#search") fields.q.focus();
 
-  // Normalize reference codes, punctuation and spacing so MK001 matches MK-001.
-  const sidebar = find("#collection-sidebar");
-  sidebar.innerHTML = [...fields.collection.options].map((option) =>
-    `<button type="button" data-collection="${html(option.value)}">${html(option.textContent)}</button>`).join("");
   const byName = (a, b) => a.title.localeCompare(b.title);
   function renderCatalogue() {
-    const { q, type, collection, format, price, sort } = Object.fromEntries(new FormData(filters));
-    const matches = DESIGNS.filter((design) => {
-      const matchesPrice = !price || (price === "quote" ? design.price == null
-        : design.price != null && (price === "under" ? design.price < 1000 : design.price >= 1000));
-      return matchesSearch(design, q)
-        && (!type || type === design.type) && (!collection || collection === design.collection)
-        && (!format || design.formats.includes(format)) && matchesPrice;
-    });
+    const { q, type, collection, sort } = Object.fromEntries(new FormData(filters));
+    const matches = DESIGNS.filter((design) => matchesSearch(design, q)
+      && (!type || type === design.type) && (!collection || collection === design.collection));
     if (sort === "oldest") matches.reverse();
     if (sort === "az") matches.sort(byName);
     if (sort === "za") matches.sort((a, b) => byName(b, a));
-    if (sort === "low" || sort === "high") {
-      const direction = sort === "low" ? 1 : -1;
-      matches.sort((a, b) => Number(a.price == null) - Number(b.price == null)
-        || ((a.price ?? 0) - (b.price ?? 0)) * direction);
-    }
-    find("#result-count").textContent = `${matches.length} ${matches.length === 1 ? "design" : "designs"}`;
+    find("#result-count").innerHTML = `<b>${matches.length}</b> ${matches.length === 1 ? "design" : "designs"}`;
     find("#catalogue").innerHTML = matches.length ? matches.slice(0, limit).map(card).join("")
-      : type === "2D" && !DESIGNS.some((design) => design.type === "2D")
-        ? '<p>2D designs are coming soon. <a href="catalogue.html?type=3D">Browse 3D designs ↗</a></p>'
-        : "<p>No designs match. Try another keyword or clear the filters.</p>";
+      : `<div class="empty"><p>${type === "2D" && !DESIGNS.some((design) => design.type === "2D")
+        ? "2D designs are coming soon." : "No designs match."}</p><button class="link" type="button" data-clear>Show all designs</button></div>`;
     more.hidden = matches.length <= limit;
-    document.querySelectorAll("[data-type]").forEach((button) =>
-      button.setAttribute("aria-pressed", String(type === button.dataset.type)));
-    sidebar.querySelectorAll("button").forEach((button) =>
-      button.setAttribute("aria-pressed", String(collection === button.dataset.collection)));
 
     const current = new URLSearchParams();
-    Object.entries({ q, type, collection, format, price, sort }).forEach(([key, value]) => {
-      if (value) current.set(key, value);
-    });
+    Object.entries({ q, type, collection, sort }).forEach(([key, value]) => { if (value) current.set(key, value); });
     const next = new URL(location.href);
     next.search = current.toString();
     try { history.replaceState(null, "", next); } catch {
@@ -284,34 +264,30 @@ if (filters) {
     }
   }
   filters.addEventListener("input", () => { limit = batchSize; renderCatalogue(); });
-  document.querySelectorAll("[data-type], [data-collection]").forEach((button) => {
-    button.addEventListener("click", () => {
-      if (button.dataset.type !== undefined) fields.type.value = button.dataset.type;
-      else fields.collection.value = button.dataset.collection;
-      limit = batchSize;
-      renderCatalogue();
-    });
-  });
   filters.addEventListener("submit", (event) => { event.preventDefault(); renderCatalogue(); });
-  filters.addEventListener("reset", () => {
+  find("#catalogue").addEventListener("click", (event) => {
+    if (!event.target.closest("[data-clear]")) return;
+    for (const field of ["q", "type", "collection", "sort"]) fields[field].value = "";
     limit = batchSize;
-    queueMicrotask(renderCatalogue);
+    renderCatalogue();
+    fields.q.focus();
   });
   more.addEventListener("click", () => {
     const firstNew = limit;
     limit += batchSize;
     renderCatalogue();
-    find(".card-body h3 a", find("#catalogue").children[firstNew])?.focus();
+    find("#catalogue").children[firstNew]?.focus();
   });
   renderCatalogue();
 }
 
 function addZoom() {
   const dialog = document.createElement("dialog");
+  dialog.className = "zoom";
   dialog.setAttribute("aria-label", "Enlarged design preview");
-  dialog.innerHTML = `<div class="preview-toolbar"><button class="outline" data-scale="-1">Zoom out</button>
-    <button class="outline" data-scale="1">Zoom in</button><button data-close>Close</button></div>
-    <div class="zoom-scroll" tabindex="0" aria-label="Scroll enlarged preview"><img alt=""></div>`;
+  dialog.innerHTML = `<div class="zoom__tools"><button type="button" class="btn btn--line" data-scale="-1">Zoom out</button>
+    <button type="button" class="btn btn--line" data-scale="1">Zoom in</button><button type="button" class="btn btn--line" data-close>Close</button></div>
+    <div class="zoom__scroll" tabindex="0" aria-label="Scroll enlarged preview"><img alt=""></div>`;
   document.body.append(dialog);
   const image = find("img", dialog);
   let zoom = 1;
@@ -323,6 +299,7 @@ function addZoom() {
     const source = find("img", button);
     image.src = source.src;
     image.alt = source.alt;
+    image.className = source.className;
     setZoom(1);
     dialog.showModal();
     find("[data-close]", dialog).focus();
@@ -337,65 +314,80 @@ function addZoom() {
 const detail = find("#design");
 if (detail) {
   const design = DESIGNS.find((item) => item.code.toUpperCase() === (params.get("id") || "").toUpperCase());
+  const trail = (extra) => `<nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="index.html">Home</a></li>
+    <li><a href="catalogue.html">Catalogue</a></li>${extra}</ol></nav>`;
   if (!design) {
-    detail.innerHTML = '<h1>Design unavailable</h1><a class="back" href="catalogue.html">Browse the catalogue</a>';
+    detail.innerHTML = `${trail("")}<h1>Design unavailable</h1><p class="lead">This code is not in the catalogue.</p>
+      <p class="acts"><a class="btn btn--gold btn--lg" href="catalogue.html">Browse the catalogue</a></p>`;
+    detail.classList.add("inner");
+    const robots = document.createElement("meta");
+    robots.name = "robots";
+    robots.content = "noindex";
+    document.head.append(robots);
   } else {
-    document.title = `${design.title} | MK & Sons Studio`;
+    const collectionLink = `catalogue.html?collection=${encodeURIComponent(design.collection)}`;
+    document.title = `${design.title} (${design.code}) | MK & Sons Studio`;
     find('meta[name="description"]').content = design.description;
     find('meta[property="og:title"]').content = document.title;
     find('meta[property="og:description"]').content = design.description;
-    const related = DESIGNS.filter((item) => item !== design)
-      .sort((a, b) => Number(b.collection === design.collection) - Number(a.collection === design.collection)).slice(0, 3);
-    detail.innerHTML = `<a class="ans-link mk-back" href="catalogue.html">← Catalogue</a>
-      <div class="ans-product__grid">
-        <div class="ans-product__media preview-frame">
-          <div class="preview-toolbar">
-            <button class="outline" id="photo-button" aria-pressed="true" type="button">Image preview</button>
-            ${design.demoPreview ? '<button class="outline" id="model-button" aria-pressed="false" type="button">3D demo</button>' : ""}
-          </div>
-          <button type="button" class="zoom-trigger" aria-label="Enlarge design preview">${designImage(design)}</button>
-          ${design.demoPreview ? `<div class="canvas-wrap" id="model" hidden>
-            <canvas width="600" height="400" tabindex="0" aria-label="Illustrative relief. Drag or use the arrow keys to rotate.">Interactive relief demo.</canvas>
-            <div class="preview-toolbar"><button class="outline" data-view="out">− Zoom</button><button class="outline" data-view="in">+ Zoom</button><button class="outline" data-view="reset">Reset view</button></div>
-            <p class="preview-note">Illustrative 3D relief. Drag or use arrow keys to rotate.</p>
-          </div>` : ""}
-        </div>
-        <div class="ans-product__info detail-info">
-          <p class="ans-eyebrow">${html(design.type)} · ${html(design.collection)}</p>
-          <h1 class="ans-product__title">${html(design.title)}</h1><p class="ans-product__lead">${html(design.description)}</p>
-          <span class="ans-mono">${html(design.code)}</span> <button class="outline" id="copy" type="button">Copy code</button>
-          <p role="status" id="copy-state"></p>
-          <dl><dt>Dimensions</dt><dd>${html(design.dimensions || "On request")}</dd><dt>Formats</dt><dd>${html(formatLabel(design))}</dd>
-          <dt>Price</dt><dd>${priceLabel(design)}</dd></dl>
-          <p>Ask about availability, sizing and compatibility with your CNC software.</p>
-          <a href="${html(designChat(design))}" class="button ans-btn ans-btn--wa">Enquire on WhatsApp ↗</a>
+    const address = new URL(detailLink(design), STUDIO.publicUrl || location.href).href;
+    find('meta[property="og:url"]').content = address;
+    find('meta[property="og:image"]').content = new URL(design.image, STUDIO.publicUrl || location.href).href;
+    find('meta[property="og:image:alt"]').content = design.alt;
+    document.querySelectorAll('meta[property="og:image:width"], meta[property="og:image:height"]').forEach((tag) => tag.remove());
+    const canonical = document.createElement("link");
+    canonical.rel = "canonical";
+    canonical.href = address;
+    const trailData = document.createElement("script");
+    trailData.type = "application/ld+json";
+    const step = (name, path, index) => ({ "@type": "ListItem", position: index + 1, name, item: new URL(path, address).href });
+    trailData.textContent = JSON.stringify({ "@context": "https://schema.org", "@type": "BreadcrumbList", itemListElement: [
+      step("Home", "./", 0), step("Catalogue", "catalogue.html", 1), step(design.title, detailLink(design), 2),
+    ] });
+    document.head.append(canonical, trailData);
+    const options = (values) => `<option value="">Choose</option>${values.map((value) => `<option>${value}</option>`).join("")}`;
+    detail.innerHTML = `${trail(`<li><a href="${collectionLink}">${html(design.collection)}</a></li><li aria-current="page">${html(design.code)}</li>`)}
+      <div class="item__grid">
+        <div class="item__media"><div class="pocket"><button type="button" class="zoom-trigger" aria-label="Enlarge ${html(design.title)}">${designImage(design)}
+          <span class="zoom-hint">View larger</span></button></div></div>
+        <div class="item__info">
+          <p class="code">${html(design.code)}</p><h1>${html(design.title)}</h1>
+          <dl class="specs"><div><dt>Type</dt><dd>${html(design.type)} relief</dd></div>
+            <div><dt>Formats</dt><dd>${html(design.formats.join(", ") || "On request")}</dd></div>
+            <div><dt>Size</dt><dd>${html(design.dimensions || "On request")}</dd></div>
+            <div><dt>Price</dt><dd>${design.price == null ? "On request" : formatPrice.format(design.price)}</dd></div></dl>
+          <form class="panel" id="design-quote"><h2>Ask for a price</h2>
+            <label class="field"><span>Size</span><input name="Size" placeholder="24 × 36 in" autocomplete="off"></label>
+            <label class="field"><span>Depth</span><input name="Depth" placeholder="12 mm" autocomplete="off"></label>
+            <label class="field"><span>Your software</span><select name="Software">${options(["ArtCAM", "Vectric Aspire", "Carveco", "Fusion", "Other"])}</select></label>
+            <label class="field"><span>I need</span><select name="Need">${options(["Design file", "Carved piece", "Not sure yet"])}</select></label>
+            <a class="btn btn--wa" id="design-chat" href="${html(designChat(design))}">Get quote on WhatsApp</a>
+            <p>Leave a box empty if you are not sure. We will ask.</p></form>
+          <p class="note">Formats, price and delivery are confirmed on WhatsApp.</p>
+          <button class="link" id="copy" type="button">Copy design code</button> <span role="status" id="copy-state" class="note"></span>
         </div>
       </div>
-      <section class="ans-section"><header class="ans-head"><p class="ans-eyebrow">Related designs</p><h2>Explore more designs</h2></header><div class="ans-grid">${related.map(card).join("")}</div></section>`;
+      <div class="prose"><h2>About this design</h2><p>${html(design.description)}</p></div>`;
+
+    const quote = find("#design-quote");
+    quote.addEventListener("input", () => {
+      find("#design-chat").href = designChat(design, Object.fromEntries(new FormData(quote)));
+    });
+    quote.addEventListener("submit", (event) => { event.preventDefault(); find("#design-chat").click(); });
     find("#copy").addEventListener("click", async () => {
       try {
         await navigator.clipboard.writeText(design.code);
-        find("#copy-state").textContent = "Design code copied.";
+        find("#copy-state").textContent = "Copied.";
       } catch {
-        find("#copy-state").textContent = `Design code: ${design.code}`;
+        find("#copy-state").textContent = design.code;
       }
     });
+
+    const related = find("#related");
+    related.innerHTML = `<div class="wrap"><div class="head"><h2>More from ${html(design.collection)}</h2><a class="link" href="${collectionLink}">See all →</a></div>
+      <div class="cards">${DESIGNS.filter((item) => item !== design && item.collection === design.collection).slice(0, 8).map(card).join("")}</div></div>`;
+    related.hidden = false;
     addZoom();
-    if (design.demoPreview) {
-      const frame = find("#model");
-      const photo = find(".zoom-trigger", detail);
-      const photoButton = find("#photo-button");
-      const modelButton = find("#model-button");
-      function switchPreview(model) {
-        frame.hidden = !model;
-        photo.hidden = model;
-        modelButton.setAttribute("aria-pressed", String(model));
-        photoButton.setAttribute("aria-pressed", String(!model));
-      }
-      modelButton.addEventListener("click", () => switchPreview(true));
-      photoButton.addEventListener("click", () => switchPreview(false));
-      setupRelief(frame);
-    }
   }
 }
 
@@ -406,99 +398,11 @@ if (gallery) {
     { title: "Lattice cutting", image: "images/lattice.svg", alt: "Illustration of a geometric plywood screen" },
     { title: "Relief carving", image: "images/floral.svg", alt: "Illustration of a carved floral panel" },
   ];
-  gallery.innerHTML = examples.map((design) => `<article class="ans-card">
+  gallery.innerHTML = examples.map((design) => `<article class="tile">
     <button type="button" class="zoom-trigger" aria-label="Enlarge ${html(design.title)}">${designImage(design)}</button>
-    <div class="ans-card__body"><h3>${html(design.title)}</h3><p>Illustrative preview</p>
-    <div class="mk-card-actions"><a class="ans-btn ans-btn--ghost" href="${html(chat(`Hi MK & Sons, I’d like to request a quote for ${design.title.toLowerCase()}.`))}">Request similar work ↗</a></div>
-    </div></article>`).join("");
+    <div class="tile__txt"><h2 class="tile__title">${html(design.title)}</h2><small>Illustration</small>
+    <a class="link" href="${html(chat(`Hi MK & Sons, I’d like to request a quote for ${design.title.toLowerCase()}.`))}">Request similar work →</a></div></article>`).join("");
   addZoom();
-}
-
-// Draw a small procedural relief as an interactive demonstration. The
-// geometry is generated in the browser and contains no production file.
-function setupRelief(frame) {
-  const canvas = find("canvas", frame);
-  const context = canvas.getContext("2d");
-  let yaw = -.25;
-  let pitch = .85;
-  let scale = 1;
-  let drag;
-  const steps = 35;
-  const mesh = Array.from({ length: steps + 1 }, (_, row) =>
-    Array.from({ length: steps + 1 }, (_, column) => {
-      const x = (column / steps - .5) * 2;
-      const y = (row / steps - .5) * 2;
-      const radius = Math.hypot(x, y);
-      const angle = Math.atan2(y, x);
-      const petals = Math.pow((1 + Math.cos(angle * 8 + radius * 2)) / 2, 1.7);
-      const height = .02 + .29 * petals * Math.exp(-Math.pow((radius - .55) * 3.8, 2))
-        + .16 * Math.exp(-Math.pow(radius * 8, 2));
-      return { x, y, height };
-    }));
-
-  function draw() {
-    if (!context) return;
-    context.clearRect(0, 0, canvas.width, canvas.height);
-    const zoom = canvas.width * .30 * scale;
-    const points = mesh.map((row) => row.map(({ x, y, height }) => {
-      const lateral = x * Math.cos(yaw) - y * Math.sin(yaw);
-      const depth = x * Math.sin(yaw) + y * Math.cos(yaw);
-      return {
-        x: canvas.width * .5 + lateral * zoom,
-        y: canvas.height * .53 + (depth * Math.cos(pitch) - height * Math.sin(pitch)) * zoom,
-        depth: depth * Math.sin(pitch) + height * Math.cos(pitch),
-        height,
-      };
-    }));
-    const faces = [];
-    for (let row = 0; row < steps; row += 1) {
-      for (let col = 0; col < steps; col += 1) {
-        faces.push([points[row][col], points[row][col + 1], points[row + 1][col + 1], points[row + 1][col]]);
-      }
-    }
-    const depth = (face) => face.reduce((sum, point) => sum + point.depth, 0);
-    faces.sort((a, b) => depth(a) - depth(b)).forEach((face) => {
-      const shade = 31 + face[0].height * 71 + (face[0].height - face[2].height) * 112;
-      context.fillStyle = `hsl(38 28% ${shade + 15}%)`;
-      context.strokeStyle = context.fillStyle;
-      context.beginPath();
-      face.forEach((point, index) => {
-        if (index === 0) context.moveTo(point.x, point.y);
-        else context.lineTo(point.x, point.y);
-      });
-      context.closePath();
-      context.fill();
-      context.stroke();
-    });
-  }
-
-  function rotate(x, y) {
-    yaw += x;
-    pitch = Math.max(.08, Math.min(1.48, pitch + y));
-    draw();
-  }
-  canvas.addEventListener("pointerdown", (event) => {
-    drag = [event.clientX, event.clientY];
-    canvas.setPointerCapture(event.pointerId);
-  });
-  canvas.addEventListener("pointermove", (event) => {
-    if (!drag) return;
-    rotate((event.clientX - drag[0]) * .012, (event.clientY - drag[1]) * .012);
-    drag = [event.clientX, event.clientY];
-  });
-  for (const name of ["pointerup", "pointercancel", "lostpointercapture"]) {
-    canvas.addEventListener(name, () => { drag = null; });
-  }
-  canvas.addEventListener("keydown", (event) => {
-    const direction = { ArrowLeft: [-.12, 0], ArrowRight: [.12, 0], ArrowUp: [0, -.12], ArrowDown: [0, .12] }[event.key];
-    if (direction) { event.preventDefault(); rotate(...direction); }
-  });
-  frame.querySelectorAll("[data-view]").forEach((button) => button.addEventListener("click", () => {
-    if (button.dataset.view === "reset") { yaw = -.25; pitch = .85; scale = 1; }
-    else scale = Math.max(.55, Math.min(1.65, scale + (button.dataset.view === "in" ? .15 : -.15)));
-    draw();
-  }));
-  draw();
 }
 
 const heroModel = find("#hero-model");
