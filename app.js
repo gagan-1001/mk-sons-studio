@@ -6,6 +6,65 @@ const formatPrice = new Intl.NumberFormat("en-IN", {
 });
 const params = new URLSearchParams(location.search);
 
+// Language: a shared ?lang=hi or ?lang=en link wins, then the visitor's last choice.
+function saveLanguage(value) {
+  try {
+    localStorage.setItem("language", value);
+    return true;
+  } catch {
+    return false; // Storage can be blocked, so the address carries the choice instead.
+  }
+}
+let language = "en";
+if (["en", "hi"].includes(params.get("lang"))) {
+  language = params.get("lang");
+  saveLanguage(language);
+} else {
+  try { if (localStorage.getItem("language") === "hi") language = "hi"; } catch { /* Stay in English. */ }
+}
+const hindi = language === "hi";
+
+// Hindi wording comes from hindi.js, keyed by the English text.
+function t(text, values = {}) {
+  const wording = hindi && Object.hasOwn(HINDI, text) ? HINDI[text] : text;
+  return wording.replace(/\{(\w+)\}/g, (match, key) => key in values ? values[key] : match);
+}
+
+function translatePage() {
+  document.documentElement.lang = "hi-IN";
+  document.title = t(document.title);
+  const summary = find('meta[name="description"]');
+  summary.content = t(summary.content);
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  while (walker.nextNode()) {
+    const text = walker.currentNode.data.trim();
+    if (text) walker.currentNode.data = walker.currentNode.data.replace(text, () => t(text));
+  }
+  for (const name of ["aria-label", "placeholder", "alt"]) {
+    document.querySelectorAll(`body [${name}]`).forEach((element) => element.setAttribute(name, t(element.getAttribute(name))));
+  }
+}
+if (hindi) translatePage();
+
+const languageButton = find("[data-language]");
+if (hindi) {
+  languageButton.textContent = "English";
+  languageButton.lang = "en";
+}
+languageButton.addEventListener("click", () => {
+  const next = hindi ? "en" : "hi";
+  const address = new URL(location.href);
+  if (saveLanguage(next)) address.searchParams.delete("lang");
+  else address.searchParams.set("lang", next);
+  if (address.href === location.href) location.reload();
+  else location.replace(address);
+});
+// A page restored by the back button may still be in the other language.
+addEventListener("pageshow", (event) => {
+  if (!event.persisted) return;
+  try { if ((localStorage.getItem("language") || "en") !== language) location.reload(); } catch { /* Keep the page. */ }
+});
+
 function html(value) {
   const element = document.createElement("span");
   element.textContent = value;
@@ -23,12 +82,12 @@ function detailLink(design) {
 function designChat(design, details = {}) {
   const base = STUDIO.publicUrl || (location.protocol === "file:" ? "" : location.href);
   const link = base ? new URL(detailLink(design), base).href : "";
-  const given = Object.entries(details).filter(([, value]) => value.trim()).map(([label, value]) => `${label}: ${value.trim()}`);
+  const given = Object.entries(details).filter(([, value]) => value.trim()).map(([label, value]) => `${t(label)}: ${value.trim()}`);
   return chat([
-    `Hi MK & Sons, I’m interested in ${design.title} (${design.code}).`,
+    t("Hi MK & Sons, I’m interested in {title} ({code}).", design),
     link,
     ...given,
-    "Please confirm the available formats, price and delivery.",
+    t("Please confirm the available formats, price and delivery."),
   ].filter(Boolean).join("\n"));
 }
 
@@ -37,8 +96,9 @@ function designImage(design) {
   return `<img${tone} src="${html(design.image)}" alt="${html(design.alt)}" width="600" height="600" loading="lazy">`;
 }
 
+// The Hindi dot is ignored, so घोडा finds घोड़ा.
 function searchKey(value) {
-  return value.toLowerCase().normalize("NFKC").replace(/[^\p{L}\p{M}\p{N}]/gu, "");
+  return value.toLowerCase().normalize("NFKC").replaceAll("\u093c", "").replace(/[^\p{L}\p{M}\p{N}]/gu, "");
 }
 
 // Split a design code or code-like query: MK-S-02, mks2, S2 and 2 are all accepted.
@@ -54,19 +114,30 @@ function matchesSearch(design, query) {
     // A bare number finds that number in every series; a fuller code is exact.
     return code?.number === wanted.number && (!wanted.prefix || code.series === wanted.series);
   }
-  const words = [design.code, design.title, design.type, design.collection,
-    design.description, ...design.formats, ...design.keywords].join(" ").split(/\s+/).map(searchKey);
   return query.trim().split(/\s+/).map(searchKey).filter(Boolean).every((term) => {
     const singular = term.length > 3 && term.endsWith("s") ? term.slice(0, -1) : term;
     // Match from the start of a word so "om" does not find "bloom".
-    return words.some((word) => word.startsWith(singular));
+    return design.words.some((word) => word.startsWith(singular));
   });
+}
+
+// Search covers both languages, whichever one is showing.
+for (const design of DESIGNS) {
+  const [title, scene] = HINDI_DESIGNS[design.code] || [];
+  design.words = [design.code, design.title, design.type, design.collection, design.description,
+    ...design.formats, ...design.keywords, title, scene, HINDI[design.collection]]
+    .filter(Boolean).join(" ").split(/[\s-]+/).map(searchKey).filter(Boolean);
+  if (hindi && title) {
+    design.title = title;
+    design.alt = t("{scene} – 3D CNC relief design {code}", { scene, code: design.code });
+    design.description = t("{scene}. Ask about available formats, dimensions and pricing.", { scene });
+  }
 }
 
 function card(design) {
   return `<a class="tile card" href="${detailLink(design)}"><span class="tile__img">${designImage(design)}</span>
     <span class="tile__txt"><b class="code">${html(design.code)}</b><span class="tile__name">${html(design.title)}</span>
-    <small>${html(design.collection)}</small></span></a>`;
+    <small>${html(t(design.collection))}</small></span></a>`;
 }
 
 const menu = find(".top__menu");
@@ -104,8 +175,8 @@ quickQuery.addEventListener("input", () => {
   const matches = DESIGNS.filter((design) => matchesSearch(design, query));
   quickResults.innerHTML = matches.length ? matches.slice(0, 6).map((design) =>
     `<a href="${detailLink(design)}">${designImage(design)}
-      <span><b class="code">${html(design.code)}</b><small>${html(design.title)} · ${html(design.collection)}</small></span></a>`).join("")
-    : "<p>No designs found. Try another word, or send us a photo on WhatsApp.</p>";
+      <span><b class="code">${html(design.code)}</b><small>${html(design.title)} · ${html(t(design.collection))}</small></span></a>`).join("")
+    : `<p>${t("No designs found. Try another word, or send us a photo on WhatsApp.")}</p>`;
 });
 document.addEventListener("keydown", (event) => {
   if (event.key === "/" && !event.target.closest("input, textarea, select, [contenteditable]")) {
@@ -114,10 +185,10 @@ document.addEventListener("keydown", (event) => {
   }
 });
 document.querySelectorAll("[data-chat]").forEach((link) => {
-  link.href = chat("Hi MK & Sons, I’d like to ask about a CNC design or service.");
+  link.href = chat(t("Hi MK & Sons, I’d like to ask about a CNC design or service."));
 });
 document.querySelectorAll("[data-service]").forEach((link) => {
-  link.href = chat(`Hi MK & Sons, I’d like a quote for ${link.dataset.service}.\nMaterial:\nDimensions:\nQuantity:\nI can attach a reference photo here.`);
+  link.href = chat(t("Hi MK & Sons, I’d like a quote for {service}.\nMaterial:\nDimensions:\nQuantity:\nI can attach a reference photo here.", { service: t(link.dataset.service) }));
 });
 
 const quoteForm = find("#quote-form");
@@ -157,7 +228,7 @@ if (quoteForm) {
     const area = billedLength / 12 * (billedWidth / 12);
     quoteOutput.hidden = false;
     if (!(Number(length) > 0 && Number(width) > 0 && thickness > 0 && Number.isFinite(area))) {
-      result.textContent = "Enter a length, width and thickness greater than zero.";
+      result.textContent = t("Enter a length, width and thickness greater than zero.");
       return;
     }
 
@@ -169,28 +240,28 @@ if (quoteForm) {
 
     const total = rate === null ? null : area * rate;
     if (total !== null && !Number.isFinite(total)) {
-      result.textContent = "Those dimensions are too large for the calculator.";
+      result.textContent = t("Those dimensions are too large for the calculator.");
       return;
     }
     const displayArea = squareFeet.format(area);
-    const billedSize = `${billedLength} × ${billedWidth} in (${displayArea} sq ft)`;
+    const billedSize = t("{length} × {width} in ({area} sq ft)", { length: billedLength, width: billedWidth, area: displayArea });
     const calculation = total === null
-      ? "2D cutting above 25 mm needs a manual quote."
-      : `${displayArea} sq ft × ${currency.format(rate)}/sq ft`;
+      ? t("2D cutting above 25 mm needs a manual quote.")
+      : t("{area} sq ft × {rate}/sq ft", { area: displayArea, rate: currency.format(rate) });
     const headline = document.createElement("strong");
-    headline.textContent = total === null ? "Request a quote" : `Estimated price ${currency.format(total)}`;
+    headline.textContent = total === null ? t("Request a quote") : t("Estimated price {price}", { price: currency.format(total) });
     const breakdown = document.createElement("p");
-    breakdown.textContent = `Billed size: ${billedSize}. ${calculation}`;
+    breakdown.textContent = `${t("Billed size: {size}", { size: billedSize })}${hindi ? "।" : "."} ${calculation}`;
     result.append(headline, breakdown);
 
     sendQuote.href = chat([
-      "Hi MK & Sons, please confirm a CNC quote for one piece.",
-      `Material: ${material}`,
-      `Work: ${work}`,
-      `Length × width: ${length} × ${width} ${unit}`,
-      `Thickness: ${height} mm`,
-      `Billed size: ${billedSize}`,
-      total === null ? calculation : `Estimate: ${currency.format(total)} at ${currency.format(rate)}/sq ft.`,
+      t("Hi MK & Sons, please confirm a CNC quote for one piece."),
+      t("Material: {material}", { material }),
+      t("Work: {work}", { work }),
+      t("Length × width: {length} × {width} {unit}", { length, width, unit }),
+      t("Thickness: {height} mm", { height }),
+      t("Billed size: {size}", { size: billedSize }),
+      total === null ? calculation : t("Estimate: {price} at {rate}/sq ft.", { price: currency.format(total), rate: currency.format(rate) }),
     ].join("\n"));
     sendQuote.hidden = false;
   });
@@ -199,7 +270,7 @@ if (quoteForm) {
 const featured = find("#featured");
 if (featured) {
   featured.innerHTML = DESIGNS.filter((design) => design.featured).map(card).join("");
-  find("#stats-designs").textContent = DESIGNS.length;
+  find("#stats-designs").parentElement.textContent = t("Browse {count} designs", { count: DESIGNS.length });
 }
 
 // Home tiles: the catalogue collections first, then searches for popular subjects.
@@ -220,7 +291,7 @@ if (tiles) {
     const count = DESIGNS.filter((design) => collection ? design.collection === collection : matchesSearch(design, q)).length;
     const link = new URLSearchParams(collection ? { collection } : { q });
     return `<a class="tile" href="catalogue.html?${link}"><span class="tile__img">${designImage(DESIGNS.find((design) => design.code === cover))}</span>
-      <span class="tile__txt"><strong class="tile__title">${name}</strong><small>${count} designs</small></span></a>`;
+      <span class="tile__txt"><strong class="tile__title">${t(name)}</strong><small>${t("{count} designs", { count })}</small></span></a>`;
   }).join("");
 }
 
@@ -232,7 +303,7 @@ if (filters) {
   const more = find("#more");
   for (const name of new Set(DESIGNS.map((design) => design.collection))) {
     const count = DESIGNS.filter((design) => design.collection === name).length;
-    fields.collection.add(new Option(`${name} (${count})`, name));
+    fields.collection.add(new Option(`${t(name)} (${count})`, name));
   }
   for (const field of ["q", "type", "collection", "sort"]) {
     const value = params.get(field);
@@ -241,7 +312,7 @@ if (filters) {
     }
   }
 
-  const byName = (a, b) => a.title.localeCompare(b.title);
+  const byName = (a, b) => a.title.localeCompare(b.title, language);
   function renderCatalogue() {
     const { q, type, collection, sort } = Object.fromEntries(new FormData(filters));
     const matches = DESIGNS.filter((design) => matchesSearch(design, q)
@@ -249,10 +320,10 @@ if (filters) {
     if (sort === "oldest") matches.reverse();
     if (sort === "az") matches.sort(byName);
     if (sort === "za") matches.sort((a, b) => byName(b, a));
-    find("#result-count").innerHTML = `<b>${matches.length}</b> ${matches.length === 1 ? "design" : "designs"}`;
+    find("#result-count").innerHTML = `<b>${matches.length}</b> ${t(matches.length === 1 ? "design" : "designs")}`;
     find("#catalogue").innerHTML = matches.length ? matches.slice(0, limit).map(card).join("")
       : `<div class="empty"><p>${type === "2D" && !DESIGNS.some((design) => design.type === "2D")
-        ? "2D designs are coming soon." : "No designs match."}</p><button class="link" type="button" data-clear>Show all designs</button></div>`;
+        ? t("2D designs are coming soon.") : t("No designs match.")}</p><button class="link" type="button" data-clear>${t("Show all designs")}</button></div>`;
     more.hidden = matches.length <= limit;
 
     const current = new URLSearchParams();
@@ -284,10 +355,10 @@ if (filters) {
 function addZoom() {
   const dialog = document.createElement("dialog");
   dialog.className = "zoom";
-  dialog.setAttribute("aria-label", "Enlarged design preview");
-  dialog.innerHTML = `<div class="zoom__tools"><button type="button" class="btn btn--line" data-scale="-1">Zoom out</button>
-    <button type="button" class="btn btn--line" data-scale="1">Zoom in</button><button type="button" class="btn btn--line" data-close>Close</button></div>
-    <div class="zoom__scroll" tabindex="0" aria-label="Scroll enlarged preview"><img alt=""></div>`;
+  dialog.setAttribute("aria-label", t("Enlarged design preview"));
+  dialog.innerHTML = `<div class="zoom__tools"><button type="button" class="btn btn--line" data-scale="-1">${t("Zoom out")}</button>
+    <button type="button" class="btn btn--line" data-scale="1">${t("Zoom in")}</button><button type="button" class="btn btn--line" data-close>${t("Close")}</button></div>
+    <div class="zoom__scroll" tabindex="0" aria-label="${t("Scroll enlarged preview")}"><img alt=""></div>`;
   document.body.append(dialog);
   const image = find("img", dialog);
   let zoom = 1;
@@ -314,11 +385,11 @@ function addZoom() {
 const detail = find("#design");
 if (detail) {
   const design = DESIGNS.find((item) => item.code.toUpperCase() === (params.get("id") || "").toUpperCase());
-  const trail = (extra) => `<nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="index.html">Home</a></li>
-    <li><a href="catalogue.html">Catalogue</a></li>${extra}</ol></nav>`;
+  const trail = (extra) => `<nav class="crumbs" aria-label="${t("Breadcrumb")}"><ol><li><a href="index.html">${t("Home")}</a></li>
+    <li><a href="catalogue.html">${t("Catalogue")}</a></li>${extra}</ol></nav>`;
   if (!design) {
-    detail.innerHTML = `${trail("")}<h1>Design unavailable</h1><p class="lead">This code is not in the catalogue.</p>
-      <p class="acts"><a class="btn btn--gold btn--lg" href="catalogue.html">Browse the catalogue</a></p>`;
+    detail.innerHTML = `${trail("")}<h1>${t("Design unavailable")}</h1><p class="lead">${t("This code is not in the catalogue.")}</p>
+      <p class="acts"><a class="btn btn--gold btn--lg" href="catalogue.html">${t("Browse the catalogue")}</a></p>`;
     detail.classList.add("inner");
     const robots = document.createElement("meta");
     robots.name = "robots";
@@ -342,32 +413,32 @@ if (detail) {
     trailData.type = "application/ld+json";
     const step = (name, path, index) => ({ "@type": "ListItem", position: index + 1, name, item: new URL(path, address).href });
     trailData.textContent = JSON.stringify({ "@context": "https://schema.org", "@type": "BreadcrumbList", itemListElement: [
-      step("Home", "./", 0), step("Catalogue", "catalogue.html", 1), step(design.title, detailLink(design), 2),
+      step(t("Home"), "./", 0), step(t("Catalogue"), "catalogue.html", 1), step(design.title, detailLink(design), 2),
     ] });
     document.head.append(canonical, trailData);
-    const options = (values) => `<option value="">Choose</option>${values.map((value) => `<option>${value}</option>`).join("")}`;
-    detail.innerHTML = `${trail(`<li><a href="${collectionLink}">${html(design.collection)}</a></li><li aria-current="page">${html(design.code)}</li>`)}
+    const options = (values) => `<option value="">${t("Choose")}</option>${values.map((value) => `<option>${t(value)}</option>`).join("")}`;
+    detail.innerHTML = `${trail(`<li><a href="${collectionLink}">${html(t(design.collection))}</a></li><li aria-current="page">${html(design.code)}</li>`)}
       <div class="item__grid">
-        <div class="item__media"><div class="pocket"><button type="button" class="zoom-trigger" aria-label="Enlarge ${html(design.title)}">${designImage(design)}
-          <span class="zoom-hint">View larger</span></button></div></div>
+        <div class="item__media"><div class="pocket"><button type="button" class="zoom-trigger" aria-label="${html(t("Enlarge {title}", design))}">${designImage(design)}
+          <span class="zoom-hint">${t("View larger")}</span></button></div></div>
         <div class="item__info">
           <p class="code">${html(design.code)}</p><h1>${html(design.title)}</h1>
-          <dl class="specs"><div><dt>Type</dt><dd>${html(design.type)} relief</dd></div>
-            <div><dt>Formats</dt><dd>${html(design.formats.join(", ") || "On request")}</dd></div>
-            <div><dt>Size</dt><dd>${html(design.dimensions || "On request")}</dd></div>
-            <div><dt>Price</dt><dd>${design.price == null ? "On request" : formatPrice.format(design.price)}</dd></div></dl>
-          <form class="panel" id="design-quote"><h2>Ask for a price</h2>
-            <label class="field"><span>Size</span><input name="Size" placeholder="24 × 36 in" autocomplete="off"></label>
-            <label class="field"><span>Depth</span><input name="Depth" placeholder="12 mm" autocomplete="off"></label>
-            <label class="field"><span>Your software</span><select name="Software">${options(["ArtCAM", "Vectric Aspire", "Carveco", "Fusion", "Other"])}</select></label>
-            <label class="field"><span>I need</span><select name="Need">${options(["Design file", "Carved piece", "Not sure yet"])}</select></label>
-            <a class="btn btn--wa" id="design-chat" href="${html(designChat(design))}">Get quote on WhatsApp</a>
-            <p>Leave a box empty if you are not sure. We will ask.</p></form>
-          <p class="note">Formats, price and delivery are confirmed on WhatsApp.</p>
-          <button class="link" id="copy" type="button">Copy design code</button> <span role="status" id="copy-state" class="note"></span>
+          <dl class="specs"><div><dt>${t("Type")}</dt><dd>${html(t("{type} relief", design))}</dd></div>
+            <div><dt>${t("Formats")}</dt><dd>${html(design.formats.join(", ") || t("On request"))}</dd></div>
+            <div><dt>${t("Size")}</dt><dd>${html(design.dimensions || t("On request"))}</dd></div>
+            <div><dt>${t("Price")}</dt><dd>${design.price == null ? t("On request") : formatPrice.format(design.price)}</dd></div></dl>
+          <form class="panel" id="design-quote"><h2>${t("Ask for a price")}</h2>
+            <label class="field"><span>${t("Size")}</span><input name="Size" placeholder="${t("24 × 36 in")}" autocomplete="off"></label>
+            <label class="field"><span>${t("Depth")}</span><input name="Depth" placeholder="12 mm" autocomplete="off"></label>
+            <label class="field"><span>${t("Your software")}</span><select name="Software">${options(["ArtCAM", "Vectric Aspire", "Carveco", "Fusion", "Other"])}</select></label>
+            <label class="field"><span>${t("I need")}</span><select name="Need">${options(["Design file", "Carved piece", "Not sure yet"])}</select></label>
+            <a class="btn btn--wa" id="design-chat" href="${html(designChat(design))}">${t("Get quote on WhatsApp")}</a>
+            <p>${t("Leave a box empty if you are not sure. We will ask.")}</p></form>
+          <p class="note">${t("Formats, price and delivery are confirmed on WhatsApp.")}</p>
+          <button class="link" id="copy" type="button">${t("Copy design code")}</button> <span role="status" id="copy-state" class="note"></span>
         </div>
       </div>
-      <div class="prose"><h2>About this design</h2><p>${html(design.description)}</p></div>`;
+      <div class="prose"><h2>${t("About this design")}</h2><p>${html(design.description)}</p></div>`;
 
     const quote = find("#design-quote");
     quote.addEventListener("input", () => {
@@ -377,14 +448,14 @@ if (detail) {
     find("#copy").addEventListener("click", async () => {
       try {
         await navigator.clipboard.writeText(design.code);
-        find("#copy-state").textContent = "Copied.";
+        find("#copy-state").textContent = t("Copied.");
       } catch {
         find("#copy-state").textContent = design.code;
       }
     });
 
     const related = find("#related");
-    related.innerHTML = `<div class="wrap"><div class="head"><h2>More from ${html(design.collection)}</h2><a class="link" href="${collectionLink}">See all →</a></div>
+    related.innerHTML = `<div class="wrap"><div class="head"><h2>${html(t("More from {collection}", { collection: t(design.collection) }))}</h2><a class="link" href="${collectionLink}">${t("See all →")}</a></div>
       <div class="cards">${DESIGNS.filter((item) => item !== design && item.collection === design.collection).slice(0, 8).map(card).join("")}</div></div>`;
     related.hidden = false;
     addZoom();
@@ -398,10 +469,15 @@ if (gallery) {
     { title: "Lattice cutting", image: "images/lattice.svg", alt: "Illustration of a geometric plywood screen" },
     { title: "Relief carving", image: "images/floral.svg", alt: "Illustration of a carved floral panel" },
   ];
+  for (const example of examples) {
+    example.work = hindi ? t(example.title) : example.title.toLowerCase();
+    example.title = t(example.title);
+    example.alt = t(example.alt);
+  }
   gallery.innerHTML = examples.map((design) => `<article class="tile">
-    <button type="button" class="zoom-trigger" aria-label="Enlarge ${html(design.title)}">${designImage(design)}</button>
-    <div class="tile__txt"><h2 class="tile__title">${html(design.title)}</h2><small>Illustration</small>
-    <a class="link" href="${html(chat(`Hi MK & Sons, I’d like to request a quote for ${design.title.toLowerCase()}.`))}">Request similar work →</a></div></article>`).join("");
+    <button type="button" class="zoom-trigger" aria-label="${html(t("Enlarge {title}", design))}">${designImage(design)}</button>
+    <div class="tile__txt"><h2 class="tile__title">${html(design.title)}</h2><small>${t("Illustration")}</small>
+    <a class="link" href="${html(chat(t("Hi MK & Sons, I’d like to request a quote for {work}.", design)))}">${t("Request similar work →")}</a></div></article>`).join("");
   addZoom();
 }
 
